@@ -353,27 +353,6 @@ def _clone_layer(layer):
         layer.parent = glyph
 
 
-SS_ALL_CASE = frozenset({"ss01", "ss02", "ss03", "ss04", "ss07"})
-SS_LOWER_ONLY = frozenset({"ss10", "ss14", "ss16"})
-
-
-def _is_target_stylistic_set(glyph_name):
-    """The .ssNN alternates are component-references to .rclt forms; after fontmake
-    flattens components they lose the YTAS variation they'd otherwise inherit, so
-    they need their own brace (a plain clone — the ascend re-resolves through the
-    flattened .rclt component at YTAS=800). Target sets, per design: ss01–04 and
-    ss07 (all members), plus ss10/ss14 LOWERCASE only — those two sets also carry
-    uppercase alternates, whose accents don't move."""
-    suffixes = glyph_name.split(".")[1:]
-    if any(s in SS_ALL_CASE for s in suffixes):
-        return True
-    if any(s in SS_LOWER_ONLY for s in suffixes):
-        root = glyph_name.split(".")[0]
-        u = glyphdata.get_glyph(root).unicode
-        return bool(u) and chr(int(u, 16)).islower()
-    return False
-
-
 def _is_top_mark(name):
     """True if every combining piece of `name` is an above-base (combining class
     230) mark — acute/grave/circumflex/dieresis/ring/macron/breve, the i/j dot
@@ -399,8 +378,8 @@ def inject_ytas_ascend_braces(font, verbose=False):
     live mark-to-base / mark-to-mark accents ascend (the mkmk stack rides the base
     anchor) — AND gvar component deltas, so precomposed accents ascend too. This
     replaces the old post-compile gvar pass, which could only reach precomposed
-    glyphs. Scope is the curated lowercase bases in config.YTAS_ACCENT_ASCEND_BASES
-    (a glyph qualifies if it IS one of them or its base/first component is)."""
+    glyphs. Scope is the curated lowercase letters in config.YTAS_ACCENT_ASCEND_BASES,
+    in every form (a, a.rcltBase, a.ss18 …), and every glyph built from one at any depth."""
     axes = [a.axisTag for a in font.axes]
     ytas_i, ital_i = axes.index("YTAS"), axes.index("ital")
     ytas_top = config.STATIC_AXIS_VALUES["ytas"]["tall"]
@@ -411,25 +390,59 @@ def inject_ytas_ascend_braces(font, verbose=False):
     tan_ital = math.tan(math.radians(config.ITALIC_SLANT_DEGREES))
     bases = set(config.YTAS_ACCENT_ASCEND_BASES)
     asc_bases = set(config.YTAS_ACCENT_ASCEND_BASES_ASCENDER)
+    own_bases = set(config.YTAS_ACCENT_ASCEND_BASES_OWN_RISE)
 
-    def travel_for(glyph):
+    def ytas_brace(glyph, m):
+        """The YTAS-top brace `glyph` holds on master `m`, drawn or injected, else None."""
+        return next((layer for layer in glyph.layers
+                     if (getattr(layer, "attributes", {}) or {}).get("coordinates")
+                     and round(layer.attributes["coordinates"][ytas_i]) == ytas_top
+                     and layer.associatedMasterId == m.id), None)
+
+    def component_names(glyph):
+        return [c.name for m in font.masters for c in (glyph.layers[m.id].components if glyph.layers[m.id] else ())
+                if font.glyphs[c.name] is not None]
+
+    def drawn_rise(glyph, m):
+        """How far the drawn YTAS layer lifts the top of the letter `glyph` is built on, on
+        master `m` (t -> tpart.comb: 56u at 10 Regular, 40u at 10 Bold; t.ss15 draws none: 0)."""
+        while component_names(glyph):
+            glyph = font.glyphs[component_names(glyph)[0]]
+        tops = [max(n.position.y for path in layer.paths for n in path.nodes)
+                for layer in (glyph.layers[m.id], ytas_brace(glyph, m)) if layer and layer.paths]
+        return tops[1] - tops[0] if len(tops) == 2 else 0
+
+    def travel_for(glyph, m):
         """An accent rides its BASE: full travel on an ascender that extends with YTAS, half on
-        an x-height letter whose outline does not move. Composites are judged by their first
-        component (lacute -> l -> ascender)."""
-        if glyph.name in asc_bases:
-            return dy_asc
-        for layer in (glyph.layers[m.id] for m in font.masters):
-            if layer and layer.components and layer.components[0].name in asc_bases:
+        an x-height letter whose outline does not move, and on t whatever its drawn YTAS layer
+        rises on that master. Composites are judged by the letter they are built on, following
+        first components down (lacute.ss19 -> l.ss19 -> l -> ascender)."""
+        seen = set()
+        while glyph.name not in seen:
+            seen.add(glyph.name)
+            if glyph.name.split(".")[0] in asc_bases:
                 return dy_asc
+            if glyph.name.split(".")[0] in own_bases:
+                return drawn_rise(glyph, m)
+            first = component_names(glyph)[:1]
+            if not first:
+                break
+            glyph = font.glyphs[first[0]]
         return dy_xht
 
+    scope = {}
+
     def in_scope(glyph):
-        if glyph.name in bases:
-            return True
-        if any(layer and layer.components and layer.components[0].name in bases
-               for layer in (glyph.layers[m.id] for m in font.masters)):
-            return True
-        return _is_target_stylistic_set(glyph.name)
+        """A listed letter in any of its forms, or anything built from one. fontmake flattens
+        nested components, so a composite keeps a component's YTAS move only through a brace of
+        its own (a plain clone: the move re-resolves through the flattened component at YTAS=800).
+        Following the components, not a list of suffixes or set numbers, is what brings every
+        .rclt/.ssNN/cvNN form and every digraph (ij) in without being named."""
+        if glyph.name not in scope:
+            scope[glyph.name] = False                     # a component loop can't recurse forever
+            scope[glyph.name] = (glyph.name.split(".")[0] in bases
+                                 or any(in_scope(font.glyphs[n]) for n in component_names(glyph)))
+        return scope[glyph.name]
 
     targets = [g for g in font.glyphs if in_scope(g)]
     anchors = 0
@@ -441,12 +454,9 @@ def inject_ytas_ascend_braces(font, verbose=False):
             # Don't double-brace: skip if this glyph already ships a YTAS-top brace
             # for this master (ascender letters do — they're out of scope, but guard
             # anyway so a re-run or future source can't stack duplicate braces).
-            if any((getattr(layer, "attributes", {}) or {}).get("coordinates")
-                   and round(layer.attributes["coordinates"][ytas_i]) == ytas_top
-                   and layer.associatedMasterId == m.id
-                   for layer in glyph.layers):
+            if ytas_brace(glyph, m):
                 continue
-            dy = travel_for(glyph)
+            dy = travel_for(glyph, m)
             dx = round(dy * tan_ital) if round(m.axes[ital_i]) == 1 else 0
             br = _clone_layer(ml)
             br.layerId = str(uuid.uuid4()).upper()
@@ -467,3 +477,28 @@ def inject_ytas_ascend_braces(font, verbose=False):
 
     print(f"   ✅ coordinated {anchors} top anchors — ascender bases ascend {dy_asc}u (1:1), "
           f"x-height bases {dy_xht}u (2:1), as ascenders extend {ytas_extent}u")
+
+    # Coverage report, judged apart from the scope rule above: every exported lowercase glyph
+    # that is an accented letter (by its components, or by its character when the accent is
+    # drawn into the outline) should now hold a YTAS-top brace.
+    def lowercase_char(glyph):
+        u = glyphdata.get_glyph(glyph.name.split(".")[0]).unicode
+        return chr(int(u, 16)) if u and chr(int(u, 16)).islower() else ""
+
+    def carries_top_mark(glyph, depth=0):
+        for name in component_names(glyph):
+            if _is_top_mark(name) or (depth < 5 and carries_top_mark(font.glyphs[name], depth + 1)):
+                return True
+        return False
+
+    def is_accented(glyph):
+        return (carries_top_mark(glyph)
+                or any(unicodedata.combining(c) == 230 for c in unicodedata.normalize("NFD", lowercase_char(glyph))))
+
+    missed = [g.name for g in font.glyphs
+              if g.export and lowercase_char(g) and is_accented(g)
+              and not any(ytas_brace(g, m) for m in font.masters)]
+    if missed:
+        print(f"   ⚠️  {len(missed)} LOWERCASE ACCENTS ARE NOT MOVED BY YTAS: {_format_names(missed, verbose)}")
+    else:
+        print("   ✅ EVERY LOWERCASE ACCENT IS MOVED BY YTAS")

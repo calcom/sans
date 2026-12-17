@@ -370,15 +370,17 @@ INSTANCE_NAME_ORDER = [
 # ascender bases pulls those composites into scope so the top mark rides 1:1.
 # Uppercase stays out (cap height, not governed by YTAS).
 YTAS_ACCENT_ASCEND_BASES = (
-    "a", "a.alt", "a.rcltA11y", "a.rcltBase", "ae", "ae.rcltBase", "c", "c.rcltGeo", "idotless", "e",
-    "g", "g.rcltA11y", "m", "n", "o", "oe", "p", "r", "s", "u", "u.rcltGeo", "uhorn", "uhorn.rcltGeo",
-    "jdotless", "jdotless.rcltBase", "jdotless.rcltGeo", "w", "y", "y.rcltBase", "y.rcltGeo", "z",
+    "a", "ae", "c", "idotless", "e", "g", "m", "n", "o", "oe", "p", "r", "s", "u", "jdotless", "w", "y", "z",
 )
 # Ascender bases. Listed so their PRECOMPOSED composites (lacute, ldotbelowmacron, hcircumflex…)
 # come into scope — the bases themselves already ship drawn YTAS braces and the injector's
 # double-brace guard skips them. These take the full travel, not the x-height half.
 YTAS_ACCENT_ASCEND_BASES_ASCENDER = ("b", "d", "h", "k", "l")
-YTAS_ACCENT_ASCEND_BASES = YTAS_ACCENT_ASCEND_BASES + YTAS_ACCENT_ASCEND_BASES_ASCENDER
+# t stands between the two: its stem grows with YTAS, but by its own amount (56u at 10 Regular,
+# 40u at 10 Bold, nothing in t.ss15), so the caron of ť rides whatever the drawn t rises.
+YTAS_ACCENT_ASCEND_BASES_OWN_RISE = ("t",)
+YTAS_ACCENT_ASCEND_BASES = (YTAS_ACCENT_ASCEND_BASES + YTAS_ACCENT_ASCEND_BASES_ASCENDER
+                            + YTAS_ACCENT_ASCEND_BASES_OWN_RISE)
 # TWO groups, two travels. An accent on an ASCENDER (b d h k l) must rise the full 160u the
 # ascender itself extends, or it detaches from the letter it sits on. An accent on an X-HEIGHT
 # base (a c e o …) sits on an outline that does not move with YTAS at all, so the same 160u
