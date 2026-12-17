@@ -121,19 +121,25 @@ def prepare_for_fontmake(font, verbose=False):
             fixed += 1
     print(f"   ✅ Fixed cvParameters + stripped #ifdef VARIABLE blocks in {fixed} feature(s)")
 
-    # Filter the auto-generated All class to exported glyphs only.
+    # Make the auto-generated All class exactly the exported glyphs.
     # SkipExportGlyphsIFilter removes non-exported glyphs from the glyph set
     # but the compiled @All class still references them, causing feature errors.
-    exported = {g.name for g in font.glyphs if g.export}
+    # The stored class also goes stale the other way: a glyph added without Glyphs
+    # refreshing it is left out, and gets no opsz micro-tracking (pos @All) in the
+    # variable fonts. So exported glyphs it lacks are added here.
+    exported = [g.name for g in font.glyphs if g.export]
     for cls in getattr(font, "classes", []):
         if cls.name == config.ALL_CLASS_NAME:
-            before = len(cls.code.split())
-            cls.code = " ".join(n for n in cls.code.split() if n in exported)
-            after = len(cls.code.split())
-            if before != after:
-                print(f"   ✅ @{config.ALL_CLASS_NAME} class filtered ({before - after} non-exported glyphs removed, {after} remaining)")
-            else:
-                print(f"   @{config.ALL_CLASS_NAME} class unchanged — all {before} glyphs are exported")
+            stored = cls.code.split()
+            kept = [n for n in stored if n in set(exported)]
+            missing = [n for n in exported if n not in set(kept)]
+            cls.code = " ".join(kept + missing)
+            if len(stored) != len(kept):
+                print(f"   ✅ @{config.ALL_CLASS_NAME} class filtered ({len(stored) - len(kept)} non-exported glyphs removed, {len(kept)} remaining)")
+            if missing:
+                print(f"   ⚠️  @{config.ALL_CLASS_NAME} class lacked {len(missing)} exported glyph(s), added for this build: {_format_names(missing, verbose)}")
+            if len(stored) == len(kept) and not missing:
+                print(f"   ✅ @{config.ALL_CLASS_NAME} class holds every exported glyph ({len(kept)})")
 
     # Keep the parallel fraction classes index-aligned. feaLib requires @Figures/@Numerators/
     # @Denominators to be equal-length in frac's `sub @Figures' fraction by @Numerators` rules,
