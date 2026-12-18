@@ -224,11 +224,22 @@ def build(font_path, out_md=None, svg_dir=None, quiet=False):
 
     feats = features(font)
     written, keep, body = 0, set(), []
+    # File names must come out the same on a case-insensitive disk (macOS) as on a
+    # case-sensitive one (Linux, GitHub). Two things can break that, and both are closed here:
+    # two names that differ only by case, and a file already on disk under another
+    # capitalisation, which a case-insensitive disk would write into and leave with its old name
+    # (it is renamed to the exact name first, then overwritten like any other).
+    on_disk = {n.lower(): n for n in os.listdir(svg_dir)}
+    by_lower = {}
     for tag, label, glyphs, count in feats:
         glyphs = [g for g in glyphs if g in glyph_set]
         for g in glyphs:
             for suffix, fill in (("light", FILL_LIGHT), ("dark", FILL_DARK)):
                 fname = f"{slug(g)}.{suffix}.svg"
+                if by_lower.setdefault(fname.lower(), fname) != fname:
+                    raise ValueError(f"{by_lower[fname.lower()]} and {fname} differ only by case")
+                if on_disk.get(fname.lower(), fname) != fname:
+                    os.rename(os.path.join(svg_dir, on_disk.pop(fname.lower())), os.path.join(svg_dir, fname))
                 keep.add(fname)
                 with open(os.path.join(svg_dir, fname), "w") as fh:
                     fh.write(draw(glyph_set, hmtx, g, fill))

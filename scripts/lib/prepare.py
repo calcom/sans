@@ -121,19 +121,25 @@ def prepare_for_fontmake(font, verbose=False):
             fixed += 1
     print(f"   ✅ Fixed cvParameters + stripped #ifdef VARIABLE blocks in {fixed} feature(s)")
 
-    # Filter the auto-generated All class to exported glyphs only.
+    # Make the auto-generated All class exactly the exported glyphs.
     # SkipExportGlyphsIFilter removes non-exported glyphs from the glyph set
     # but the compiled @All class still references them, causing feature errors.
-    exported = {g.name for g in font.glyphs if g.export}
+    # The stored class also goes stale the other way: a glyph added without Glyphs
+    # refreshing it is left out, and gets no opsz micro-tracking (pos @All) in the
+    # variable fonts. So exported glyphs it lacks are added here.
+    exported = [g.name for g in font.glyphs if g.export]
     for cls in getattr(font, "classes", []):
         if cls.name == config.ALL_CLASS_NAME:
-            before = len(cls.code.split())
-            cls.code = " ".join(n for n in cls.code.split() if n in exported)
-            after = len(cls.code.split())
-            if before != after:
-                print(f"   ✅ @{config.ALL_CLASS_NAME} class filtered ({before - after} non-exported glyphs removed, {after} remaining)")
-            else:
-                print(f"   @{config.ALL_CLASS_NAME} class unchanged — all {before} glyphs are exported")
+            stored = cls.code.split()
+            kept = [n for n in stored if n in set(exported)]
+            missing = [n for n in exported if n not in set(kept)]
+            cls.code = " ".join(kept + missing)
+            if len(stored) != len(kept):
+                print(f"   ✅ @{config.ALL_CLASS_NAME} class filtered ({len(stored) - len(kept)} non-exported glyphs removed, {len(kept)} remaining)")
+            if missing:
+                print(f"   ⚠️  @{config.ALL_CLASS_NAME} class lacked {len(missing)} exported glyph(s), added for this build: {_format_names(missing, verbose)}")
+            if len(stored) == len(kept) and not missing:
+                print(f"   ✅ @{config.ALL_CLASS_NAME} class holds every exported glyph ({len(kept)})")
 
     # Keep the parallel fraction classes index-aligned. feaLib requires @Figures/@Numerators/
     # @Denominators to be equal-length in frac's `sub @Figures' fraction by @Numerators` rules,
@@ -203,11 +209,22 @@ def align_composite_braces(font):
     positions: y narrows to 1080 at SHRP 100 (opsz 10) while ý stays 1098, ź is 108u off z, Á 113u
     off A. Here each missing brace is added: bases keep their order and push what follows by their
     own advance change, a mark rides the anchor it attaches to on the last base carrying it.
-    Composites with any alignment-disabled component (.tf figures, fractions) hold their own width
-    and are left alone. YTAS braces are skipped: inject_ytas_ascend_braces owns them.
+    Composites with any alignment-disabled component (.tf figures, fractions, combined accents)
+    hold their own width and arrangement. YTAS braces are skipped: inject_ytas_ascend_braces owns them.
     An edge (SHRP 100) is added at every master or none: a master whose brace would change nothing
     still needs it, or interpolation infers that corner from the other three (M.ss12 at 45 Bold,
-    SHRP 100: 1784, where M.rcltGeo is 1760)."""
+    SHRP 100: 1784, where M.rcltGeo is 1760).
+    A part with no anchors of its own (a pointer such as y.ss09, a combined accent such as
+    circumflexcomb_acutecomb) has the anchors of its components, as in Glyphs; read from its own
+    layer alone it looked like an anchorless letter, and the accent after it was pushed by the
+    width change instead of riding its anchor (yacute.ss09 57u off, Acircumflexacute 52u off at
+    SHRP 100). And a composite of a composite needs the brace even when its own offsets and width
+    stay: fontmake flattens it, and without the brace it keeps the master arrangement of the part
+    (acircumflex.ss01 16u off acircumflex.rcltBase, Mdotbelow.ss13 88u off Mdotbelow).
+    A brace is also added where nothing moves but an anchor the composite takes from its parts
+    does, hand-placed composites included: anchors are only propagated where there is a layer, so
+    without it the anchor stays at the master's (circumflexcomb_acutecomb: _top 16u behind its own
+    circumflex at SHRP 100, so a typed a + combined accent sat 16u off the built acircumflexacute)."""
     axes = [a.axisTag for a in font.axes]
     ytas_i = axes.index("YTAS")
     masters = {m.id: m for m in font.masters}
@@ -224,8 +241,32 @@ def align_composite_braces(font):
                 out[tuple(float(v) for v in c)] = L
         return out
 
-    def anchors(layer):
-        return {a.name: (a.position.x, a.position.y) for a in layer.anchors}
+    def anchors(glyph, mid, coords=None, seen=()):
+        """{name: (x, y)} of `glyph` on master `mid`, at brace `coords` where it has one. Its own
+        anchors win; the rest come from its components: every plain anchor, later components over
+        earlier ones, and the attaching (_) anchors of the first."""
+        layer = (braces(glyph, mid).get(coords) if coords else None) or glyph.layers[mid]
+        out = {}
+        if glyph.name not in seen:
+            for i, c in enumerate(layer.components):
+                part = font.glyphs[c.name]
+                if part is None:
+                    continue
+                for n, (x, y) in anchors(part, mid, coords, seen + (glyph.name,)).items():
+                    if i == 0 or not n.startswith("_"):
+                        out[n] = (x + c.position.x, y + c.position.y)
+        out.update({a.name: (a.position.x, a.position.y) for a in layer.anchors})
+        return out
+
+    def reach(glyph, mid, seen=()):
+        """Brace coordinates of `glyph` and of everything nested in it."""
+        out = set(braces(glyph, mid))
+        if glyph.name not in seen:
+            for c in glyph.layers[mid].components:
+                part = font.glyphs[c.name]
+                if part is not None:
+                    out |= reach(part, mid, seen + (glyph.name,))
+        return out
 
     done, added, glyphs_touched = set(), 0, set()
 
@@ -235,26 +276,30 @@ def align_composite_braces(font):
             return
         done.add(glyph.name)
         edges = {}                                        # {moved axes: [(brace, master, coords, changes)]}
+        # placed by hand on any master: arrangement and width stay everywhere, a brace only carries anchors
+        hold = any(c.alignment == -1 for mid in masters if glyph.layers[mid] for c in glyph.layers[mid].components)
+        if hold and any(braces(glyph, mid) for mid in masters):
+            return                                        # and with braces of its own it is left as drawn
         for mid in masters:
             ml = glyph.layers[mid]
             if ml is None or not ml.components:
                 continue
             parts = [font.glyphs[c.name] for c in ml.components]
-            if any(p is None for p in parts) or any(c.alignment == -1 for c in ml.components):
+            if any(p is None for p in parts):
                 return
             for p in parts:
                 visit(p)                                  # nested composites first
             mine = braces(glyph, mid)
-            wanted = set().union(*(braces(p, mid) for p in parts)) - set(mine)
+            wanted = set().union(*(reach(p, mid) for p in parts)) - set(mine)
             for coords in sorted(wanted):
                 br, run, bases, moved = _clone_layer(ml), 0.0, [], False
-                for c, p in zip(br.components, parts):
+                for c, p in zip(br.components, () if hold else parts):
                     pm, pb = p.layers[mid], braces(p, mid).get(coords)
+                    moved = moved or (pb is not None and bool(pm.components))   # a nested composite rearranges
                     pb = pb or pm
-                    da = {n: (pb_xy[0] - pm_xy[0], pb_xy[1] - pm_xy[1])
-                          for n, pm_xy in anchors(pm).items()
-                          for pb_xy in [anchors(pb).get(n, pm_xy)]}
-                    attach = {n[1:] for n in anchors(pm) if n.startswith("_")}
+                    am, ab = anchors(p, mid), anchors(p, mid, coords)
+                    da = {n: (ab.get(n, xy)[0] - xy[0], ab.get(n, xy)[1] - xy[1]) for n, xy in am.items()}
+                    attach = {n[1:] for n in am if n.startswith("_")}
                     host = next((b for b in reversed(bases) if attach & set(b[1])), None)
                     if attach and host is not None:
                         n = sorted(attach & set(host[1]))[0]
@@ -275,7 +320,8 @@ def align_composite_braces(font):
                                            a.position.y + host[1][a.name][1])
                 br.width = ml.width + run
                 edge = tuple((i, v) for i, (v, a) in enumerate(zip(coords, masters[mid].axes)) if v != float(a))
-                edges.setdefault(edge, []).append((br, mid, coords, moved or abs(run) > 0.5))
+                edges.setdefault(edge, []).append((br, mid, coords, moved or abs(run) > 0.5
+                                                   or anchors(glyph, mid, coords) != anchors(glyph, mid)))
         for found in edges.values():
             if not any(changes for *_, changes in found):
                 continue
@@ -353,27 +399,6 @@ def _clone_layer(layer):
         layer.parent = glyph
 
 
-SS_ALL_CASE = frozenset({"ss01", "ss02", "ss03", "ss04", "ss07"})
-SS_LOWER_ONLY = frozenset({"ss10", "ss14", "ss16"})
-
-
-def _is_target_stylistic_set(glyph_name):
-    """The .ssNN alternates are component-references to .rclt forms; after fontmake
-    flattens components they lose the YTAS variation they'd otherwise inherit, so
-    they need their own brace (a plain clone — the ascend re-resolves through the
-    flattened .rclt component at YTAS=800). Target sets, per design: ss01–04 and
-    ss07 (all members), plus ss10/ss14 LOWERCASE only — those two sets also carry
-    uppercase alternates, whose accents don't move."""
-    suffixes = glyph_name.split(".")[1:]
-    if any(s in SS_ALL_CASE for s in suffixes):
-        return True
-    if any(s in SS_LOWER_ONLY for s in suffixes):
-        root = glyph_name.split(".")[0]
-        u = glyphdata.get_glyph(root).unicode
-        return bool(u) and chr(int(u, 16)).islower()
-    return False
-
-
 def _is_top_mark(name):
     """True if every combining piece of `name` is an above-base (combining class
     230) mark — acute/grave/circumflex/dieresis/ring/macron/breve, the i/j dot
@@ -399,8 +424,8 @@ def inject_ytas_ascend_braces(font, verbose=False):
     live mark-to-base / mark-to-mark accents ascend (the mkmk stack rides the base
     anchor) — AND gvar component deltas, so precomposed accents ascend too. This
     replaces the old post-compile gvar pass, which could only reach precomposed
-    glyphs. Scope is the curated lowercase bases in config.YTAS_ACCENT_ASCEND_BASES
-    (a glyph qualifies if it IS one of them or its base/first component is)."""
+    glyphs. Scope is the curated lowercase letters in config.YTAS_ACCENT_ASCEND_BASES,
+    in every form (a, a.rcltBase, a.ss18 …), and every glyph built from one at any depth."""
     axes = [a.axisTag for a in font.axes]
     ytas_i, ital_i = axes.index("YTAS"), axes.index("ital")
     ytas_top = config.STATIC_AXIS_VALUES["ytas"]["tall"]
@@ -411,25 +436,59 @@ def inject_ytas_ascend_braces(font, verbose=False):
     tan_ital = math.tan(math.radians(config.ITALIC_SLANT_DEGREES))
     bases = set(config.YTAS_ACCENT_ASCEND_BASES)
     asc_bases = set(config.YTAS_ACCENT_ASCEND_BASES_ASCENDER)
+    own_bases = set(config.YTAS_ACCENT_ASCEND_BASES_OWN_RISE)
 
-    def travel_for(glyph):
+    def ytas_brace(glyph, m):
+        """The YTAS-top brace `glyph` holds on master `m`, drawn or injected, else None."""
+        return next((layer for layer in glyph.layers
+                     if (getattr(layer, "attributes", {}) or {}).get("coordinates")
+                     and round(layer.attributes["coordinates"][ytas_i]) == ytas_top
+                     and layer.associatedMasterId == m.id), None)
+
+    def component_names(glyph):
+        return [c.name for m in font.masters for c in (glyph.layers[m.id].components if glyph.layers[m.id] else ())
+                if font.glyphs[c.name] is not None]
+
+    def drawn_rise(glyph, m):
+        """How far the drawn YTAS layer lifts the top of the letter `glyph` is built on, on
+        master `m` (t -> tpart.comb: 56u at 10 Regular, 40u at 10 Bold; t.ss15 draws none: 0)."""
+        while component_names(glyph):
+            glyph = font.glyphs[component_names(glyph)[0]]
+        tops = [max(n.position.y for path in layer.paths for n in path.nodes)
+                for layer in (glyph.layers[m.id], ytas_brace(glyph, m)) if layer and layer.paths]
+        return tops[1] - tops[0] if len(tops) == 2 else 0
+
+    def travel_for(glyph, m):
         """An accent rides its BASE: full travel on an ascender that extends with YTAS, half on
-        an x-height letter whose outline does not move. Composites are judged by their first
-        component (lacute -> l -> ascender)."""
-        if glyph.name in asc_bases:
-            return dy_asc
-        for layer in (glyph.layers[m.id] for m in font.masters):
-            if layer and layer.components and layer.components[0].name in asc_bases:
+        an x-height letter whose outline does not move, and on t whatever its drawn YTAS layer
+        rises on that master. Composites are judged by the letter they are built on, following
+        first components down (lacute.ss19 -> l.ss19 -> l -> ascender)."""
+        seen = set()
+        while glyph.name not in seen:
+            seen.add(glyph.name)
+            if glyph.name.split(".")[0] in asc_bases:
                 return dy_asc
+            if glyph.name.split(".")[0] in own_bases:
+                return drawn_rise(glyph, m)
+            first = component_names(glyph)[:1]
+            if not first:
+                break
+            glyph = font.glyphs[first[0]]
         return dy_xht
 
+    scope = {}
+
     def in_scope(glyph):
-        if glyph.name in bases:
-            return True
-        if any(layer and layer.components and layer.components[0].name in bases
-               for layer in (glyph.layers[m.id] for m in font.masters)):
-            return True
-        return _is_target_stylistic_set(glyph.name)
+        """A listed letter in any of its forms, or anything built from one. fontmake flattens
+        nested components, so a composite keeps a component's YTAS move only through a brace of
+        its own (a plain clone: the move re-resolves through the flattened component at YTAS=800).
+        Following the components, not a list of suffixes or set numbers, is what brings every
+        .rclt/.ssNN/cvNN form and every digraph (ij) in without being named."""
+        if glyph.name not in scope:
+            scope[glyph.name] = False                     # a component loop can't recurse forever
+            scope[glyph.name] = (glyph.name.split(".")[0] in bases
+                                 or any(in_scope(font.glyphs[n]) for n in component_names(glyph)))
+        return scope[glyph.name]
 
     targets = [g for g in font.glyphs if in_scope(g)]
     anchors = 0
@@ -441,12 +500,9 @@ def inject_ytas_ascend_braces(font, verbose=False):
             # Don't double-brace: skip if this glyph already ships a YTAS-top brace
             # for this master (ascender letters do — they're out of scope, but guard
             # anyway so a re-run or future source can't stack duplicate braces).
-            if any((getattr(layer, "attributes", {}) or {}).get("coordinates")
-                   and round(layer.attributes["coordinates"][ytas_i]) == ytas_top
-                   and layer.associatedMasterId == m.id
-                   for layer in glyph.layers):
+            if ytas_brace(glyph, m):
                 continue
-            dy = travel_for(glyph)
+            dy = travel_for(glyph, m)
             dx = round(dy * tan_ital) if round(m.axes[ital_i]) == 1 else 0
             br = _clone_layer(ml)
             br.layerId = str(uuid.uuid4()).upper()
@@ -467,3 +523,28 @@ def inject_ytas_ascend_braces(font, verbose=False):
 
     print(f"   ✅ coordinated {anchors} top anchors — ascender bases ascend {dy_asc}u (1:1), "
           f"x-height bases {dy_xht}u (2:1), as ascenders extend {ytas_extent}u")
+
+    # Coverage report, judged apart from the scope rule above: every exported lowercase glyph
+    # that is an accented letter (by its components, or by its character when the accent is
+    # drawn into the outline) should now hold a YTAS-top brace.
+    def lowercase_char(glyph):
+        u = glyphdata.get_glyph(glyph.name.split(".")[0]).unicode
+        return chr(int(u, 16)) if u and chr(int(u, 16)).islower() else ""
+
+    def carries_top_mark(glyph, depth=0):
+        for name in component_names(glyph):
+            if _is_top_mark(name) or (depth < 5 and carries_top_mark(font.glyphs[name], depth + 1)):
+                return True
+        return False
+
+    def is_accented(glyph):
+        return (carries_top_mark(glyph)
+                or any(unicodedata.combining(c) == 230 for c in unicodedata.normalize("NFD", lowercase_char(glyph))))
+
+    missed = [g.name for g in font.glyphs
+              if g.export and lowercase_char(g) and is_accented(g)
+              and not any(ytas_brace(g, m) for m in font.masters)]
+    if missed:
+        print(f"   ⚠️  {len(missed)} LOWERCASE ACCENTS ARE NOT MOVED BY YTAS: {_format_names(missed, verbose)}")
+    else:
+        print("   ✅ EVERY LOWERCASE ACCENT IS MOVED BY YTAS")

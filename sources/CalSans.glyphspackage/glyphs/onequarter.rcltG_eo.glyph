@@ -166,6 +166,268 @@ ref = four.dnom;
 }
 );
 width = 1787;
+},
+{
+associatedMasterId = "0B84D982-BA46-4CB9-89EB-4BEFB54BBE92";
+attr = {
+coordinates = (
+10,
+25,
+400,
+720,
+100,
+0
+);
+};
+layerId = "F2D1CFF0-9382-42C5-8898-67F959D76900";
+name = "{10, 25, 400, 720, 100, 0}";
+shapes = (
+{
+alignment = -1;
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (576,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (1060,0);
+ref = four.dnom;
+}
+);
+width = 2031;
+},
+{
+associatedMasterId = m006;
+attr = {
+coordinates = (
+10,
+25,
+700,
+720,
+100,
+0
+);
+};
+layerId = "D56F06CA-9821-41A1-B721-BBE13CBE4363";
+name = "{10, 25, 700, 720, 100, 0}";
+shapes = (
+{
+alignment = -1;
+pos = (18,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (582,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (1110,0);
+ref = four.dnom;
+}
+);
+width = 2134;
+},
+{
+associatedMasterId = "F32A93D6-BEB9-4F11-B510-2860D42C0CD2";
+attr = {
+coordinates = (
+45,
+25,
+400,
+720,
+100,
+0
+);
+};
+layerId = "F40D3232-A1AC-4B11-B1D4-51AE27479CDB";
+name = "{45, 25, 400, 720, 100, 0}";
+shapes = (
+{
+alignment = -1;
+pos = (-18,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (438,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (762,0);
+ref = four.dnom;
+}
+);
+width = 1697;
+},
+{
+associatedMasterId = "1B5AC656-48C3-4864-953F-2CD31E7BA751";
+attr = {
+coordinates = (
+45,
+25,
+700,
+720,
+100,
+0
+);
+};
+layerId = "D76BF562-AB8D-4DD1-9265-7BDC1142B01D";
+name = "{45, 25, 700, 720, 100, 0}";
+shapes = (
+{
+alignment = -1;
+pos = (-6,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (510,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (878,0);
+ref = four.dnom;
+}
+);
+width = 1814;
+},
+{
+associatedMasterId = "33BF50A0-DEC8-4619-95BB-DD23FBD7FB0B";
+attr = {
+coordinates = (
+10,
+25,
+400,
+720,
+100,
+1
+);
+};
+layerId = "948E1B97-380C-44AD-A559-04901CF66F73";
+name = "{10, 25, 400, 720, 100, 1}";
+shapes = (
+{
+alignment = -1;
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (580,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (1064,0);
+ref = four.dnom;
+}
+);
+width = 2035;
+},
+{
+associatedMasterId = "FA9346B6-A16F-4CF3-996A-4A8FD0AD301D";
+attr = {
+coordinates = (
+10,
+25,
+700,
+720,
+100,
+1
+);
+};
+layerId = "5BAAA3A7-3AF2-4556-A108-F34375C84195";
+name = "{10, 25, 700, 720, 100, 1}";
+shapes = (
+{
+alignment = -1;
+pos = (18,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (588,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (1116,0);
+ref = four.dnom;
+}
+);
+width = 2141;
+},
+{
+associatedMasterId = "CC8ADC1C-440E-49BA-9C42-2F7F780CE9BF";
+attr = {
+coordinates = (
+45,
+25,
+400,
+720,
+100,
+1
+);
+};
+layerId = "C873A1E9-7818-4CC5-B2E9-21E4A4C4C6F9";
+name = "{45, 25, 400, 720, 100, 1}";
+shapes = (
+{
+alignment = -1;
+pos = (-18,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (442,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (764,0);
+ref = four.dnom;
+}
+);
+width = 1703;
+},
+{
+associatedMasterId = "0DDD66F2-BE4C-471A-8E86-2163424A6CF0";
+attr = {
+coordinates = (
+45,
+25,
+700,
+720,
+100,
+1
+);
+};
+layerId = "4D1194BD-BEA3-4D31-AB92-FFFE952A6BBA";
+name = "{45, 25, 700, 720, 100, 1}";
+shapes = (
+{
+alignment = -1;
+pos = (-6,0);
+ref = one.numr.rcltGeo;
+},
+{
+alignment = -1;
+pos = (514,0);
+ref = fraction;
+},
+{
+alignment = -1;
+pos = (880,0);
+ref = four.dnom;
+}
+);
+width = 1834;
 }
 );
 metricLeft = one.numr;
