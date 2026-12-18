@@ -1460,7 +1460,7 @@ nodes = (
 );
 }
 );
-width = 440;
+width = 430;
 },
 {
 anchors = (
@@ -1558,7 +1558,7 @@ nodes = (
 );
 }
 );
-width = 526;
+width = 554;
 },
 {
 anchors = (
@@ -1656,7 +1656,7 @@ nodes = (
 );
 }
 );
-width = 542;
+width = 554;
 }
 );
 }
