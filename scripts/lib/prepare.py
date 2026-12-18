@@ -209,11 +209,22 @@ def align_composite_braces(font):
     positions: y narrows to 1080 at SHRP 100 (opsz 10) while ý stays 1098, ź is 108u off z, Á 113u
     off A. Here each missing brace is added: bases keep their order and push what follows by their
     own advance change, a mark rides the anchor it attaches to on the last base carrying it.
-    Composites with any alignment-disabled component (.tf figures, fractions) hold their own width
-    and are left alone. YTAS braces are skipped: inject_ytas_ascend_braces owns them.
+    Composites with any alignment-disabled component (.tf figures, fractions, combined accents)
+    hold their own width and arrangement. YTAS braces are skipped: inject_ytas_ascend_braces owns them.
     An edge (SHRP 100) is added at every master or none: a master whose brace would change nothing
     still needs it, or interpolation infers that corner from the other three (M.ss12 at 45 Bold,
-    SHRP 100: 1784, where M.rcltGeo is 1760)."""
+    SHRP 100: 1784, where M.rcltGeo is 1760).
+    A part with no anchors of its own (a pointer such as y.ss09, a combined accent such as
+    circumflexcomb_acutecomb) has the anchors of its components, as in Glyphs; read from its own
+    layer alone it looked like an anchorless letter, and the accent after it was pushed by the
+    width change instead of riding its anchor (yacute.ss09 57u off, Acircumflexacute 52u off at
+    SHRP 100). And a composite of a composite needs the brace even when its own offsets and width
+    stay: fontmake flattens it, and without the brace it keeps the master arrangement of the part
+    (acircumflex.ss01 16u off acircumflex.rcltBase, Mdotbelow.ss13 88u off Mdotbelow).
+    A brace is also added where nothing moves but an anchor the composite takes from its parts
+    does, hand-placed composites included: anchors are only propagated where there is a layer, so
+    without it the anchor stays at the master's (circumflexcomb_acutecomb: _top 16u behind its own
+    circumflex at SHRP 100, so a typed a + combined accent sat 16u off the built acircumflexacute)."""
     axes = [a.axisTag for a in font.axes]
     ytas_i = axes.index("YTAS")
     masters = {m.id: m for m in font.masters}
@@ -230,8 +241,32 @@ def align_composite_braces(font):
                 out[tuple(float(v) for v in c)] = L
         return out
 
-    def anchors(layer):
-        return {a.name: (a.position.x, a.position.y) for a in layer.anchors}
+    def anchors(glyph, mid, coords=None, seen=()):
+        """{name: (x, y)} of `glyph` on master `mid`, at brace `coords` where it has one. Its own
+        anchors win; the rest come from its components: every plain anchor, later components over
+        earlier ones, and the attaching (_) anchors of the first."""
+        layer = (braces(glyph, mid).get(coords) if coords else None) or glyph.layers[mid]
+        out = {}
+        if glyph.name not in seen:
+            for i, c in enumerate(layer.components):
+                part = font.glyphs[c.name]
+                if part is None:
+                    continue
+                for n, (x, y) in anchors(part, mid, coords, seen + (glyph.name,)).items():
+                    if i == 0 or not n.startswith("_"):
+                        out[n] = (x + c.position.x, y + c.position.y)
+        out.update({a.name: (a.position.x, a.position.y) for a in layer.anchors})
+        return out
+
+    def reach(glyph, mid, seen=()):
+        """Brace coordinates of `glyph` and of everything nested in it."""
+        out = set(braces(glyph, mid))
+        if glyph.name not in seen:
+            for c in glyph.layers[mid].components:
+                part = font.glyphs[c.name]
+                if part is not None:
+                    out |= reach(part, mid, seen + (glyph.name,))
+        return out
 
     done, added, glyphs_touched = set(), 0, set()
 
@@ -241,26 +276,30 @@ def align_composite_braces(font):
             return
         done.add(glyph.name)
         edges = {}                                        # {moved axes: [(brace, master, coords, changes)]}
+        # placed by hand on any master: arrangement and width stay everywhere, a brace only carries anchors
+        hold = any(c.alignment == -1 for mid in masters if glyph.layers[mid] for c in glyph.layers[mid].components)
+        if hold and any(braces(glyph, mid) for mid in masters):
+            return                                        # and with braces of its own it is left as drawn
         for mid in masters:
             ml = glyph.layers[mid]
             if ml is None or not ml.components:
                 continue
             parts = [font.glyphs[c.name] for c in ml.components]
-            if any(p is None for p in parts) or any(c.alignment == -1 for c in ml.components):
+            if any(p is None for p in parts):
                 return
             for p in parts:
                 visit(p)                                  # nested composites first
             mine = braces(glyph, mid)
-            wanted = set().union(*(braces(p, mid) for p in parts)) - set(mine)
+            wanted = set().union(*(reach(p, mid) for p in parts)) - set(mine)
             for coords in sorted(wanted):
                 br, run, bases, moved = _clone_layer(ml), 0.0, [], False
-                for c, p in zip(br.components, parts):
+                for c, p in zip(br.components, () if hold else parts):
                     pm, pb = p.layers[mid], braces(p, mid).get(coords)
+                    moved = moved or (pb is not None and bool(pm.components))   # a nested composite rearranges
                     pb = pb or pm
-                    da = {n: (pb_xy[0] - pm_xy[0], pb_xy[1] - pm_xy[1])
-                          for n, pm_xy in anchors(pm).items()
-                          for pb_xy in [anchors(pb).get(n, pm_xy)]}
-                    attach = {n[1:] for n in anchors(pm) if n.startswith("_")}
+                    am, ab = anchors(p, mid), anchors(p, mid, coords)
+                    da = {n: (ab.get(n, xy)[0] - xy[0], ab.get(n, xy)[1] - xy[1]) for n, xy in am.items()}
+                    attach = {n[1:] for n in am if n.startswith("_")}
                     host = next((b for b in reversed(bases) if attach & set(b[1])), None)
                     if attach and host is not None:
                         n = sorted(attach & set(host[1]))[0]
@@ -281,7 +320,8 @@ def align_composite_braces(font):
                                            a.position.y + host[1][a.name][1])
                 br.width = ml.width + run
                 edge = tuple((i, v) for i, (v, a) in enumerate(zip(coords, masters[mid].axes)) if v != float(a))
-                edges.setdefault(edge, []).append((br, mid, coords, moved or abs(run) > 0.5))
+                edges.setdefault(edge, []).append((br, mid, coords, moved or abs(run) > 0.5
+                                                   or anchors(glyph, mid, coords) != anchors(glyph, mid)))
         for found in edges.values():
             if not any(changes for *_, changes in found):
                 continue
