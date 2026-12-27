@@ -306,7 +306,7 @@ GF_LICENSE_URL = "https://openfontlicense.org"            # nameID 14 (license_u
 # Variable Style Names). flag 0x2 = ELIDABLE (hidden from composed names).
 STAT_ELIDABLE = 0x2
 STAT_AXES = [
-    {"tag": "opsz", "name": "Optical size", "values": [
+    {"tag": "opsz", "name": "Optical Size", "values": [
         {"value": 8,  "name": "Micro"},
         {"value": 10, "name": "Text"},
         {"value": 14, "name": "Default", "flags": STAT_ELIDABLE},

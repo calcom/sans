@@ -3,7 +3,7 @@
 .formatVersion = 3;
 axes = (
 {
-name = "Optical size";
+name = "Optical Size";
 tag = opsz;
 },
 {
@@ -99,7 +99,7 @@ value = 1;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 8;
 }
 );
@@ -108,7 +108,7 @@ Location = 8;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 10;
 },
 {
@@ -133,7 +133,7 @@ Location = 0;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 10;
 },
 {
@@ -158,7 +158,7 @@ Location = 0;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 10;
 },
 {
@@ -183,7 +183,7 @@ Location = 100;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 10;
 },
 {
@@ -204,7 +204,7 @@ Location = 800;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 45;
 },
 {
@@ -229,7 +229,7 @@ Location = 0;
 name = "Virtual Master";
 value = (
 {
-Axis = "Optical size";
+Axis = "Optical Size";
 Location = 45;
 },
 {

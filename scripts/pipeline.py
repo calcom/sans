@@ -15,7 +15,7 @@ from scripts.config import (
 from scripts.lib.metrics import export_metrics
 from scripts.lib.validate import validate_font_setup
 from scripts.lib.prepare import (patch_smart_components, prepare_for_fontmake, inject_ytas_ascend_braces,
-                                  propagate_anchors_for_fontmake)
+                                  propagate_anchors_for_fontmake, flatten_smart_components)
 from scripts.lib.compile_variable import (run_fontmake_variable, run_fontmake_flex,
                                           run_fontmake_masters, run_fontmake_flex_hoi)
 from scripts.lib.piecewise_phlex import inject_hoi, add_follower_swaps
@@ -79,6 +79,7 @@ def stage_prepare(ctx):
 
 def stage_save_ready_sources(ctx):
     font = ctx.font
+    flatten_smart_components(font)
     print(f"💾 Saving to {OUTPUT_PATH}...")
     font.save(OUTPUT_PATH)
     os.makedirs(BUILD_DIR, exist_ok=True)
@@ -146,6 +147,7 @@ def stage_compile_flex(ctx):
     for cls in list(getattr(font, "classes", [])):
         cls.code = " ".join(n for n in cls.code.split() if n in existing)
     propagate_anchors_for_fontmake(font)
+    flatten_smart_components(font)
     print(f"💾 Saving HOI source to {OUTPUT_PATH_FLEX}...")
     font.save(OUTPUT_PATH_FLEX)
     del font

@@ -968,7 +968,9 @@ def _match_contour_from(font, target, donor, idx=0):
             return False                      # not the same shape — leave the glyph alone
         plan.append((lt, src))
     for lt, src in plan:
-        lt.paths[idx] = copy.deepcopy(src.paths[0])
+        # memo: stop at the donor layer. A bare deepcopy follows path → layer → glyph → font and
+        # clones the whole font once per layer (minutes); the copied path is the same either way.
+        lt.paths[idx] = copy.deepcopy(src.paths[0], {id(src): src})
     return bool(plan)
 
 

@@ -62,6 +62,46 @@ def patch_smart_components(font):
           f"master layer made a pole in {len(fixed)} layer(s)")
 
 
+def flatten_smart_components(font):
+    """Replace every smart component with the outline it stands for, so the saved disposable
+    source holds none and the compiler never has to instantiate one (fontc panics on the raw
+    smart parts). In memory only; run it last, just before the save, so every step before it
+    still sees the component.
+
+    The outline is glyphsLib's own instantiation, and the layer keeps the order glyphsLib's
+    export draws it in: the layer's paths, then each smart component's contours, then the
+    plain components. Returns the names of the glyphs it changed."""
+    from glyphsLib.builder.smart_components import instantiate_smart_component
+    from glyphsLib.classes import GSLayer, GSPath
+    from glyphsLib.pens import LayerPointPen
+
+    class _Builder:                       # the one attribute instantiate_smart_component touches
+        _smart_glyphs_without_poles = set()
+
+    changed, count = [], 0
+    for glyph in font.glyphs:
+        for layer in glyph.layers:
+            contours, keep = [], []
+            for comp in layer.components:
+                root = comp.component
+                if root is not None and root.smartComponentAxes:
+                    drawn = GSLayer()
+                    drawn.parent = glyph
+                    drawn.associatedMasterId = layer.associatedMasterId
+                    instantiate_smart_component(_Builder, layer, comp, LayerPointPen(drawn))
+                    if not drawn.components:          # no poles: glyphsLib keeps it a component
+                        contours += list(drawn.paths)
+                        count += 1
+                        continue
+                keep.append(comp)
+            if contours:
+                layer.shapes = [sh for sh in layer.shapes if isinstance(sh, GSPath)] + contours + keep
+                if glyph.name not in changed:
+                    changed.append(glyph.name)
+    print(f"   ✅ Flattened {count} smart component(s) in {len(changed)} glyph(s)")
+    return changed
+
+
 def prepare_for_fontmake(font, verbose=False):
     """Swap Glyphs dialect → feaLib dialect:
     - rclt: strip Glyphs-proprietary 'condition' lines; lookup bodies stay

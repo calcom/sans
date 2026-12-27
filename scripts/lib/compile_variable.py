@@ -7,6 +7,9 @@ import signal
 import subprocess
 from pathlib import Path
 
+import ufoLib2
+from fontTools.designspaceLib import DesignSpaceDocument
+
 # Always invoke the fontmake of the interpreter running this pipeline (the venv),
 # NOT a bare "fontmake" off PATH — a stale system install (older glyphsLib) keys
 # brace-layer sources by raw name, silently dropping empty-named intermediate
@@ -44,11 +47,13 @@ def run_fontmake_variable(ready_path: str, build_dir: str):
     os.makedirs(f"{build_dir}/variable", exist_ok=True)
 
     print("🔨 Building variable font...")
+    # "--filter ..." keeps the filters glyphsLib sets on the sources (eraseOpenCorners); a bare
+    # --filter replaces them, which left two spurs on f_f_i.ss11.
     _run_fontmake(
         ["-g", ready_path, "-o", "variable",
          "--output-dir", f"{build_dir}/variable",
          "--master-dir", f"{build_dir}/master_ufo",
-         "--filter", "FlattenComponentsFilter",
+         "--filter", "...", "--filter", "FlattenComponentsFilter",
          "--debug-feature-file", f"{build_dir}/debug_features.fea"],
         f"{build_dir}/variable.fontmake.log")
     print("   ✅ Variable font built")
@@ -75,7 +80,7 @@ def run_fontmake_flex(flex_path: str, build_dir: str) -> str:
     _run_fontmake(
         ["-g", flex_path, "-o", "variable",
          "--output-dir", out_dir, "--master-dir", f"{build_dir}/flex_ufo",
-         "--filter", "FlattenComponentsFilter"],
+         "--filter", "...", "--filter", "FlattenComponentsFilter"],
         f"{build_dir}/flex_variable.fontmake.log")
 
     ttf = str(sorted(Path(out_dir).glob("*.ttf"))[0])
@@ -108,8 +113,18 @@ def run_fontmake_flex_hoi(ds_path: str, build_dir: str, name: str = "flexhoi",
     os.makedirs(out_dir, exist_ok=True)
 
     print(f"🪄 Compiling {label} variable font...")
+    # The open-corner cleanup must skip every glyph with a helper source: the helpers' outlines
+    # cross themselves on purpose, and cleaning some of a glyph's sources leaves them incompatible.
+    ds = DesignSpaceDocument.fromfile(ds_path)
+    ufos, helped = {}, set()
+    for src in ds.sources:
+        if src.layerName and "truehoi" in src.layerName:
+            ufo = ufos.setdefault(src.path, ufoLib2.Font.open(src.path))
+            helped |= set(ufo.layers[src.layerName].keys())
+    erase = ("glyphsLib.filters.eraseOpenCorners::EraseOpenCornersFilter"
+             f"(pre=True,exclude={sorted(helped)!r})")
     _run_fontmake(["-m", ds_path, "-o", "variable", "--output-dir", out_dir,
-                   "--filter", "FlattenComponentsFilter"],
+                   "--filter", erase, "--filter", "FlattenComponentsFilter"],
                   f"{build_dir}/{name}_variable.fontmake.log")
 
     ttf = str(sorted(Path(out_dir).glob("*.ttf"))[0])
