@@ -1,7 +1,6 @@
-"""Run fontc to compile the variable fonts (main build + Phlex), then hand the result to the
-post-compile fix-ups in postprocess.py (GEOM band merge, default shift, STAT/instance names).
-The true-HOI Flex designspace still goes through fontmake: fontc 2.0.1 rejects its helper
-sources (six family: "interpolation-incompatible paths")."""
+"""Run fontc to compile the variable fonts (main build, Phlex and Flex), then hand the result to
+the post-compile fix-ups in postprocess.py (GEOM band merge, default shift, STAT/instance names).
+fontmake still writes the master UFOs that the true-HOI Flex designspace is built from."""
 import os
 import re
 import sys
@@ -10,8 +9,8 @@ import signal
 import subprocess
 from pathlib import Path
 
-import ufoLib2
 from fontTools.designspaceLib import DesignSpaceDocument
+from glyphsLib.filters.eraseOpenCorners import EraseOpenCornersFilter
 
 from scripts import config
 
@@ -139,8 +138,28 @@ def run_fontmake_masters(glyphs_path: str, master_dir: str) -> str:
     return ds_path
 
 
-def run_fontmake_flex_hoi(ds_path: str, build_dir: str, name: str = "flexhoi",
-                          label: str = "true-HOI (Flex)") -> str:
+def prepare_ufos_for_fontc(ds, ufos):
+    """Ready the true-HOI designspace's open UFOs ({path: font}) for fontc, in memory.
+    fontc runs the open-corner cleanup the UFOs ask for on every glyph, but it must skip each
+    glyph with a helper source: the helpers' outlines cross themselves on purpose, and cleaning
+    some of a glyph's sources leaves them incompatible ('six' has interpolation-incompatible
+    paths). So the cleanup runs here and the request comes off the UFOs. The conditionset bounds
+    are clamped as for the Glyphs sources."""
+    helped = set()
+    for src in ds.sources:
+        if src.layerName and "truehoi" in src.layerName:
+            helped |= set(ufos[src.path].layers[src.layerName].keys())
+    erase = EraseOpenCornersFilter(pre=True, exclude=sorted(helped))
+    for src in ds.sources:
+        ufo = ufos[src.path]
+        erase(ufo, ufo.layers[src.layerName] if src.layerName else ufo.layers.defaultLayer)
+    for ufo in ufos.values():
+        ufo.lib.pop("com.github.googlei18n.ufo2ft.filters", None)
+        ufo.features.text = _clamp_conditionsets(ufo.features.text)
+
+
+def compile_flex_hoi(ds_path: str, build_dir: str, name: str = "flexhoi",
+                     label: str = "true-HOI (Flex)") -> str:
     """Compile the true-HOI designspace (stock sources + helper axes + helper sources) and run
     the same post-compile passes as the piecewise Flex. Returns the compiled TTF path. `name`/`label`
     keep another designspace's output apart (flexgeom: the GEOM-only one, hoi_geom)."""
@@ -149,21 +168,15 @@ def run_fontmake_flex_hoi(ds_path: str, build_dir: str, name: str = "flexhoi",
     os.makedirs(out_dir, exist_ok=True)
 
     print(f"🪄 Compiling {label} variable font...")
-    # The open-corner cleanup must skip every glyph with a helper source: the helpers' outlines
-    # cross themselves on purpose, and cleaning some of a glyph's sources leaves them incompatible.
-    ds = DesignSpaceDocument.fromfile(ds_path)
-    ufos, helped = {}, set()
+    ds = DesignSpaceDocument.fromfile(ds_path)      # fontc wants a full location on every source
+    default = {a.name: a.map_forward(a.default) for a in ds.axes}
     for src in ds.sources:
-        if src.layerName and "truehoi" in src.layerName:
-            ufo = ufos.setdefault(src.path, ufoLib2.Font.open(src.path))
-            helped |= set(ufo.layers[src.layerName].keys())
-    erase = ("glyphsLib.filters.eraseOpenCorners::EraseOpenCornersFilter"
-             f"(pre=True,exclude={sorted(helped)!r})")
-    _run_fontmake(["-m", ds_path, "-o", "variable", "--output-dir", out_dir,
-                   "--filter", erase, "--filter", "FlattenComponentsFilter"],
-                  f"{build_dir}/{name}_variable.fontmake.log")
+        src.location = {**default, **src.location}
+    ds.write(ds_path)
 
-    ttf = str(sorted(Path(out_dir).glob("*.ttf"))[0])
+    ttf = f"{out_dir}/CalSansVF.ttf"
+    _run_fontc(ds_path, ttf, f"{build_dir}/fontc/{name}_variable",
+               f"{build_dir}/{name}_variable.fontc.log")
     _keep_premerge(ttf, build_dir, f"{name}-")
     merge_gsub_feature_variations(ttf)
     ensure_gasp(ttf)

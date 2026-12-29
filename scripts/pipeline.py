@@ -17,7 +17,8 @@ from scripts.lib.validate import validate_font_setup
 from scripts.lib.prepare import (patch_smart_components, prepare_for_fontmake, inject_ytas_ascend_braces,
                                   propagate_anchors_for_fontmake, flatten_smart_components)
 from scripts.lib.compile_variable import (compile_variable, compile_flex,
-                                          run_fontmake_masters, run_fontmake_flex_hoi)
+                                          run_fontmake_masters, compile_flex_hoi,
+                                          prepare_ufos_for_fontc)
 from scripts.lib.piecewise_phlex import inject_hoi, add_follower_swaps
 from scripts.lib.utils import axis_index
 from scripts.lib.instance_statics import run_instancer_statics
@@ -197,13 +198,14 @@ def stage_compile_flex_hoi(ctx):
     hoi_flex.add_true_hoi(ds, fonts, paths, followers, locations, prefix)
     hoi_flex.add_digit_hoi(ds, fonts, *digits)
     hoi_flex.add_a11y_hoi(ds, fonts, *legs)
+    prepare_ufos_for_fontc(ds, fonts)
     for ufo in fonts.values():
         ufo.save()
     ds.write(ds_path)
     del fonts
     gc.collect()
     ctx.flex_hoi_ds = ds_path
-    ctx.flex_hoi_var_ttf = run_fontmake_flex_hoi(ds_path, BUILD_DIR)
+    ctx.flex_hoi_var_ttf = compile_flex_hoi(ds_path, BUILD_DIR)
     os.makedirs(f"{BUILD_DIR}/flexhoi", exist_ok=True)
     build_flex(ctx.flex_hoi_var_ttf, f"{BUILD_DIR}/flexhoi")
 
@@ -218,7 +220,7 @@ def stage_compile_flex_geom(ctx):
     assert ctx.flex_hoi_ds, "--flex-geom needs compile_flex_hoi in the same run"
     ds_path, _ = hoi_geom.geom_only(ctx.flex_hoi_ds, f"{BUILD_DIR}/flexgeom_ufo")
     gc.collect()
-    ttf = run_fontmake_flex_hoi(ds_path, BUILD_DIR, name="flexgeom", label="GEOM-only (Flex Geom)")
+    ttf = compile_flex_hoi(ds_path, BUILD_DIR, name="flexgeom", label="GEOM-only (Flex Geom)")
     os.makedirs(f"{BUILD_DIR}/flexgeom", exist_ok=True)
     build_flex(ttf, f"{BUILD_DIR}/flexgeom", family=config.FLEXGEOM_FAMILY_NAME)
 

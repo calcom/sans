@@ -7,7 +7,12 @@ curated release packages, all without ever modifying the source file.
 
 ## Setup
 
-You'll need Python 3.9+ and a virtual environment.
+You'll need Python 3.9+ and a virtual environment, and Rust's `cargo` ([rustup.rs](https://rustup.rs))
+for one tool the statics are made with:
+
+```bash
+cargo install skeravar
+```
 
 ### MacOS
 
@@ -27,9 +32,9 @@ pip install -r requirements.txt
 `requirements.txt` installs:
 - **glyphsLib** — reads the `.glyphspackage` source
 - **fontTools** — low-level font table manipulation (instancing, avar2, etc.)
-- **fontc** — Google Fonts' Rust compiler; compiles the prepared Glyphs source into the variable fonts (main
-  build and Phlex). The PyPI wheel ships the binary, so no Rust toolchain is needed
-- **fontmake** — still compiles the true-HOI Flex designspace, which fontc 2.0.1 rejects
+- **fontc** — Google Fonts' Rust compiler; compiles the variable fonts (main build, Phlex and Flex).
+  The PyPI wheel ships the binary, so no Rust toolchain is needed
+- **fontmake** — still writes the master UFOs that the true-HOI Flex designspace is built from
 - **tqdm** — progress bars for the long-running steps
 - **uharfbuzz** — gives fontTools access to HarfBuzz's `hb.repack` table
   packer, which is needed to correctly resolve GPOS table overflow during
@@ -101,7 +106,7 @@ Useful flags:
    `--no-flex`.
 9. **Instance statics** — generates all static styles (384 with italics by
    default, or 192 roman-only with `--roman`) into `scripts/temp/static/`, baking
-   the correct GEOM substitutions into each.
+   the correct GEOM substitutions into each. `skeravar`, a Rust instancer, pins the axes.
 10. **Compress** — generates `.woff2` siblings for the variable font and statics.
 11. **Package releases** — sorts the finished exports into the `fonts/` release
     folders (e.g. `calsans-var-full`, `calsans-var-flex`, `calsans-static-essentials`,
