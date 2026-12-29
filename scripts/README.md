@@ -27,7 +27,9 @@ pip install -r requirements.txt
 `requirements.txt` installs:
 - **glyphsLib** — reads the `.glyphspackage` source
 - **fontTools** — low-level font table manipulation (instancing, avar2, etc.)
-- **fontmake** — compiles UFOs/designspace into variable & static binaries
+- **fontc** — Google Fonts' Rust compiler; compiles the prepared Glyphs source into the variable fonts (main
+  build and Phlex). The PyPI wheel ships the binary, so no Rust toolchain is needed
+- **fontmake** — still compiles the true-HOI Flex designspace, which fontc 2.0.1 rejects
 - **tqdm** — progress bars for the long-running steps
 - **uharfbuzz** — gives fontTools access to HarfBuzz's `hb.repack` table
   packer, which is needed to correctly resolve GPOS table overflow during
@@ -75,11 +77,11 @@ Useful flags:
 1. **Extract metrics** — dumps master metrics/stems to `sources/metrics.json`.
 2. **Load source** — reads `sources/CalSans.glyphspackage` via glyphsLib.
 3. **Validate** — checks axes, master count, and opsz values match expectations.
-4. **Pre-process for fontmake** — translates the source from the Glyphs-app
-   feature dialect to the fontmake/feaLib dialect entirely in memory.
+4. **Pre-process for the compiler** — translates the source from the Glyphs-app
+   feature dialect to the standard FEA variable-feature syntax entirely in memory.
 5. **Save `_READY` packages** — writes disposable `CalSans_READY*.glyphspackage`
-   intermediates that fontmake compiles from.
-6. **Compile the variable font** — runs `fontmake`, then post-processes the
+   intermediates that fontc compiles from.
+6. **Compile the variable font** — runs `fontc`, then post-processes the
    result (merges overlapping GEOM feature variations, shifts axis defaults).
 7. **Document character alternatives** — regenerates `documentation/character-alternatives.md`
    from the freshly compiled variable font: every `ssXX`/`cvXX` feature, one row
@@ -217,10 +219,9 @@ and in `calcom/sans`. When populating `sans`, copy `fonts/README.md` **and**
 - **`ImportError: No module named brotli`** during step 10/11 (WOFF2
   compression) — install `brotli` (`pip install brotli` or re-run
   `pip install -r requirements.txt`).
-- **`command not found: fontmake`** — the `fontmake` console script may have
-  installed outside your `PATH` (commonly under
-  `~/Library/Python/<version>/bin` on macOS if not using a venv). Activating
-  the venv from Setup avoids this; otherwise add that directory to `PATH`.
+- **`No such file or directory: '…/fontc'`** — the build runs the `fontc` binary
+  installed beside the Python interpreter it was started with. Run the build
+  from the venv in Setup, where `pip install -r requirements.txt` puts it.
 - **README sheets did not change after a build** — they redraw in the
   background; check `scripts/temp/docsheets.log`. `No module named 'pathops'`
   there means `skia-pathops` is missing (`pip install -r requirements.txt`); only

@@ -858,6 +858,21 @@ def _reaches(name, comps, states, seen=None):
     return any(_reaches(p, comps, states, seen) for p in comps[name])
 
 
+def _smart_at(forms, k):
+    """Each component's smart settings at GEOM k: linear between the drawn forms' knots
+    [(geom, layer), …], held beyond them. Without it a brace kept the master's settings, so the
+    bar of t stayed the default t's length on the Geometric stem."""
+    if k <= forms[0][0]:
+        a = b = forms[0]
+    elif k >= forms[-1][0]:
+        a = b = forms[-1]
+    else:
+        a, b = next((x, y) for x, y in zip(forms, forms[1:]) if x[0] <= k <= y[0])
+    t = (k - a[0]) / (b[0] - a[0]) if b[0] > a[0] else 0.0
+    return [{n: v + (cb.smartComponentValues[n] - v) * t for n, v in ca.smartComponentValues.items()}
+            for ca, cb in zip(a[1].components, b[1].components)]
+
+
 def _follow_one(font, geom_i, name, timeline, states):
     """Brace one composite (see follow_composites). Returns (worst drawn−derived gap, where), or
     None if nothing moves and no layer was added."""
@@ -875,6 +890,7 @@ def _follow_one(font, geom_i, name, timeline, states):
     for m in font.masters:
         mg, base = float(m.axes[geom_i]), g.layers[m.id]
         corr = []                                       # (geom, dwidth, [doffsets], {danchor})
+        drawn = [(float(k), font.glyphs[form].layers[m.id]) for k, form in (timeline or [])]
         for k, form in (timeline or []):
             F = font.glyphs[form].layers[m.id]
             w, off, an = _derive_spacing(font, base, m, float(k), states)
@@ -890,20 +906,24 @@ def _follow_one(font, geom_i, name, timeline, states):
             w, off, an = _derive_spacing(font, base, m, k, states)
             if corr:
                 w, off, an = _apply_corr(corr, k, w, off, an)
+            sv = _smart_at(drawn, k) if drawn else None
             if (abs(w - base.width) > 0.5
+                    or (sv and any(v != c.smartComponentValues for v, c in zip(sv, base.components)))
                     or any(abs(o[0] - c.transform[4]) + abs(o[1] - c.transform[5]) > 0.5
                            for o, c in zip(off, base.components))
                     or any(abs(an[a.name][0] - a.position.x) + abs(an[a.name][1] - a.position.y) > 0.5
                            for a in base.anchors if a.name in an)):
                 moved = True
-            plan.append((m, k, w, off, an))
+            plan.append((m, k, w, off, an, sv))
     if not moved:
         return None
-    for m, k, w, off, an in plan:
+    for m, k, w, off, an, sv in plan:
         br = _add_brace_layer(g, g.layers[m.id], m, geom_i, k, [], w, [], [], [], anchors=an)
-        for c, o in zip(br.components, off):
+        for i, (c, o) in enumerate(zip(br.components, off)):
             t = list(c.transform)
             c.transform = (t[0], t[1], t[2], t[3], o[0], o[1])   # a tuple suits glyphsLib 6.13 and 6.17
+            if sv:
+                c.smartComponentValues = sv[i]
     return worst
 
 

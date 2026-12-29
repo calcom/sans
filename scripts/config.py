@@ -71,6 +71,11 @@ EXPECTED_MASTER_COUNT = 8
 EXPECTED_OPSZ_VALUES  = [10, 45]
 
 
+# User-space ranges of the axes the VARIATIONS conditionsets use. fontc rejects a conditionset
+# bound outside its axis, so compile_variable clamps the source's open ends (0 / 32767) to these.
+FEA_AXIS_RANGES = {"opsz": (8, 45), "GEOM": (0, 100)}
+
+
 # ── Dialect translation: Glyphs app → feaLib (prepare_for_fontmake) ──────
 RCLT_FEATURE_TAG       = "rclt"
 VARIATIONS_PREFIX_NAME = "VARIATIONS"
