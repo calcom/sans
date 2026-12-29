@@ -768,7 +768,7 @@ italify.stemId = (
 );
 }
 );
-width = 1246;
+width = 1236;
 },
 {
 associatedMasterId = m006;
@@ -1045,7 +1045,7 @@ italify.stemId = (
 );
 }
 );
-width = 1316;
+width = 1304;
 },
 {
 associatedMasterId = "1B5AC656-48C3-4864-953F-2CD31E7BA751";
@@ -1607,7 +1607,7 @@ italify.stemId = (
 );
 }
 );
-width = 1158;
+width = 1152;
 },
 {
 background = {
@@ -2182,7 +2182,7 @@ italify.stemId = (
 );
 }
 );
-width = 1147;
+width = 1146;
 },
 {
 background = {
@@ -3980,7 +3980,7 @@ italify.stemId = (
 );
 }
 );
-width = 1247;
+width = 1243;
 }
 );
 metricLeft = o;

@@ -978,7 +978,7 @@ width = 1244;
 anchors = (
 {
 name = bottom;
-pos = (704,0);
+pos = (386,0);
 },
 {
 name = top;
@@ -1474,7 +1474,7 @@ width = 1016;
 anchors = (
 {
 name = bottom;
-pos = (692,0);
+pos = (426,0);
 },
 {
 name = top;
@@ -2507,7 +2507,7 @@ width = 1012;
 anchors = (
 {
 name = bottom;
-pos = (701,0);
+pos = (392,0);
 },
 {
 name = top;

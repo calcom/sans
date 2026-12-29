@@ -3,6 +3,7 @@
 # variation, width, and kern (2026-11-20); only name IDs 256+ are numbered differently.
 glyphsLib>=6.17.2
 fontTools
+fontc>=3.0.0
 fontmake
 tqdm
 uharfbuzz

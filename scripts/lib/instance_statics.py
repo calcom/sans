@@ -1,13 +1,15 @@
-"""Instance the static styles from the compiled variable font (fontTools instancer): each style
-pins its axis coordinates (from manifest.py) and bakes in the matching GEOM FeatureVariations.
-See VISION.md §7."""
+"""Instance the static styles from the compiled variable font: skeravar (Rust) pins each style's
+axis coordinates (from manifest.py), and fontTools bakes in the matching GEOM FeatureVariations,
+which skeravar leaves in the tables. See VISION.md §7."""
 import os
-from io import BytesIO
+import shutil
+import subprocess
 from multiprocessing import Pool
 
 from tqdm import tqdm
 from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools.varLib.instancer import AxisLimits
+from fontTools.varLib.instancer.featureVars import instantiateFeatureVariations
 
 from scripts import config
 from scripts.lib.manifest import all_styles, style_name_records
@@ -47,14 +49,41 @@ def _apply_static_names(font, style_name):
     if "post" in font:
         font["post"].italicAngle = config.ITALIC_ANGLE if r["italic"] else 0.0
 
-# The variable font is loaded once into bytes and handed to each worker process
-# via the Pool initializer, so we don't re-read/decompile it 384 times.
-_VAR_FONT_BYTES = None
+# `cargo install skeravar` puts the binary in ~/.cargo/bin, which may not be on PATH.
+SKERAVAR = shutil.which("skeravar") or os.path.expanduser("~/.cargo/bin/skeravar")
+
+# Each worker process opens the variable font once, for its axes; skeravar reads the file itself.
+_VAR_TTF = None
+_VAR_FONT = None
 
 
-def _init_worker(font_bytes):
-    global _VAR_FONT_BYTES
-    _VAR_FONT_BYTES = font_bytes
+def _init_worker(var_ttf):
+    global _VAR_TTF, _VAR_FONT
+    _VAR_TTF = var_ttf
+    _VAR_FONT = TTFont(var_ttf)
+
+
+def _pin_axes(axes, out_path):
+    """The static at `axes`, as fontTools' instancer made it. skeravar pins the axes: outlines,
+    widths, metrics, kerning and anchors. Two things are finished here: the feature variations
+    it leaves in are resolved at the pinned location, and each left side bearing becomes the
+    glyph's xMin, where skeravar is one unit off on some composites."""
+    subprocess.run([SKERAVAR, "-p", _VAR_TTF, "-o", out_path, "--keep-everything", "--retain-gids",
+                    "--glyph-names", "--notdef-outline", "--name-legacy", "--no-prune-unicode-ranges",
+                    "--set-overlaps-flag",
+                    "--variations", ",".join(f"{tag}={value}" for tag, value in axes.items())],
+                   check=True)
+    font = TTFont(out_path)
+    font["fvar"] = _VAR_FONT["fvar"]          # only for the axis order the conditions refer to
+    instantiateFeatureVariations(font, AxisLimits(**axes).normalize(_VAR_FONT))
+    del font["fvar"]
+    glyf, hmtx = font["glyf"], font["hmtx"]
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        if glyph.numberOfContours:
+            glyph.recalcBounds(glyf)
+            hmtx[name] = (hmtx[name][0], glyph.xMin)
+    return font
 
 
 def _widen_advances(font, delta):
@@ -71,8 +100,7 @@ def _widen_advances(font, delta):
 
 def _instance_one(task):
     axes, out_path, widen, style_name = task
-    font = TTFont(BytesIO(_VAR_FONT_BYTES))
-    instantiateVariableFont(font, axes, inplace=True, optimize=True, updateFontNames=False)
+    font = _pin_axes(axes, out_path)
     fold_tracking_into_advances(font)   # baked opsz band: kern → advance widths
     _apply_static_names(font, style_name)
     prune_unused_names(font)   # fvar is gone; its instance name strings are orphans
@@ -93,15 +121,13 @@ def run_instancer_statics(var_ttf: str, build_dir: str, build_italic: bool = Fal
     os.makedirs(static_dir, exist_ok=True)
     styles = all_styles(build_italic)
 
-    with open(var_ttf, "rb") as f:
-        font_bytes = f.read()
     tasks = [(dict(s["axes"]), os.path.join(static_dir, s["filename"]), s["opsz"] == "micro", s["style_name"])
              for s in styles]
     workers = os.cpu_count() or 4
 
     print(f"🔨 Instancing {len(styles)} static styles from {os.path.basename(var_ttf)} "
           f"across {workers} workers...")
-    with Pool(processes=workers, initializer=_init_worker, initargs=(font_bytes,)) as pool:
+    with Pool(processes=workers, initializer=_init_worker, initargs=(var_ttf,)) as pool:
         for _ in tqdm(pool.imap_unordered(_instance_one, tasks), total=len(tasks),
                       desc="   ↳ Instancing", leave=False):
             pass

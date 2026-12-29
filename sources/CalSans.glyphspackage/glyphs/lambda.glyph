@@ -2108,7 +2108,7 @@ width = 1230;
 anchors = (
 {
 name = bottom;
-pos = (758,0);
+pos = (476,0);
 },
 {
 name = top;

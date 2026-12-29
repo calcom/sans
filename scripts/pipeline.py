@@ -15,9 +15,10 @@ from scripts.config import (
 from scripts.lib.metrics import export_metrics
 from scripts.lib.validate import validate_font_setup
 from scripts.lib.prepare import (patch_smart_components, prepare_for_fontmake, inject_ytas_ascend_braces,
-                                  propagate_anchors_for_fontmake)
-from scripts.lib.compile_variable import (run_fontmake_variable, run_fontmake_flex,
-                                          run_fontmake_masters, run_fontmake_flex_hoi)
+                                  propagate_anchors_for_fontmake, flatten_smart_components)
+from scripts.lib.compile_variable import (compile_variable, compile_flex,
+                                          run_fontmake_masters, compile_flex_hoi,
+                                          prepare_ufos_for_fontc)
 from scripts.lib.piecewise_phlex import inject_hoi, add_follower_swaps
 from scripts.lib.utils import axis_index
 from scripts.lib.instance_statics import run_instancer_statics
@@ -79,6 +80,7 @@ def stage_prepare(ctx):
 
 def stage_save_ready_sources(ctx):
     font = ctx.font
+    flatten_smart_components(font)
     print(f"💾 Saving to {OUTPUT_PATH}...")
     font.save(OUTPUT_PATH)
     os.makedirs(BUILD_DIR, exist_ok=True)
@@ -107,7 +109,7 @@ def stage_save_ready_sources(ctx):
 
 
 def stage_compile_variable(ctx):
-    run_fontmake_variable(OUTPUT_PATH, BUILD_DIR)
+    compile_variable(OUTPUT_PATH, BUILD_DIR)
     ctx.var_ttf = sorted(Path(f"{BUILD_DIR}/variable").glob("*.ttf"))[0]
 
 
@@ -146,11 +148,12 @@ def stage_compile_flex(ctx):
     for cls in list(getattr(font, "classes", [])):
         cls.code = " ".join(n for n in cls.code.split() if n in existing)
     propagate_anchors_for_fontmake(font)
+    flatten_smart_components(font)
     print(f"💾 Saving HOI source to {OUTPUT_PATH_FLEX}...")
     font.save(OUTPUT_PATH_FLEX)
     del font
     gc.collect()                      # as in save_ready_sources: free it before fontmake
-    ctx.flex_var_ttf = run_fontmake_flex(OUTPUT_PATH_FLEX, BUILD_DIR)
+    ctx.flex_var_ttf = compile_flex(OUTPUT_PATH_FLEX, BUILD_DIR)
 
 
 # Disposable true-HOI source: the prepared font with the stock swaps intact and no braces.
@@ -195,13 +198,14 @@ def stage_compile_flex_hoi(ctx):
     hoi_flex.add_true_hoi(ds, fonts, paths, followers, locations, prefix)
     hoi_flex.add_digit_hoi(ds, fonts, *digits)
     hoi_flex.add_a11y_hoi(ds, fonts, *legs)
+    prepare_ufos_for_fontc(ds, fonts)
     for ufo in fonts.values():
         ufo.save()
     ds.write(ds_path)
     del fonts
     gc.collect()
     ctx.flex_hoi_ds = ds_path
-    ctx.flex_hoi_var_ttf = run_fontmake_flex_hoi(ds_path, BUILD_DIR)
+    ctx.flex_hoi_var_ttf = compile_flex_hoi(ds_path, BUILD_DIR)
     os.makedirs(f"{BUILD_DIR}/flexhoi", exist_ok=True)
     build_flex(ctx.flex_hoi_var_ttf, f"{BUILD_DIR}/flexhoi")
 
@@ -216,7 +220,7 @@ def stage_compile_flex_geom(ctx):
     assert ctx.flex_hoi_ds, "--flex-geom needs compile_flex_hoi in the same run"
     ds_path, _ = hoi_geom.geom_only(ctx.flex_hoi_ds, f"{BUILD_DIR}/flexgeom_ufo")
     gc.collect()
-    ttf = run_fontmake_flex_hoi(ds_path, BUILD_DIR, name="flexgeom", label="GEOM-only (Flex Geom)")
+    ttf = compile_flex_hoi(ds_path, BUILD_DIR, name="flexgeom", label="GEOM-only (Flex Geom)")
     os.makedirs(f"{BUILD_DIR}/flexgeom", exist_ok=True)
     build_flex(ttf, f"{BUILD_DIR}/flexgeom", family=config.FLEXGEOM_FAMILY_NAME)
 
@@ -248,7 +252,7 @@ STAGES = [
     ("validate",         stage_validate,         "Validating font setup"),
     ("prepare",          stage_prepare,          "Pre-processing for fontmake"),
     ("save_ready_sources", stage_save_ready_sources, "Saving variable/static-ready sources"),
-    ("compile_variable", stage_compile_variable, "Compiling variable font (fontmake)"),
+    ("compile_variable", stage_compile_variable, "Compiling variable font (fontc)"),
     ("docs",             stage_docs,             "Documenting character alternatives (background)"),
     ("compile_flex",     stage_compile_flex,     "Compiling Phlex (piecewise HOI) variable font"),
     ("compile_flex_hoi", stage_compile_flex_hoi, "Compiling Flex (true HOI) variable font"),

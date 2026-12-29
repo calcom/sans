@@ -600,8 +600,10 @@ def _build_google_fonts_vf(src_ttf: Path, dest_dir: Path):
     family_ps = (probe["name"].getDebugName(16) or "Cal Sans").replace(" ", "")
     m = re.search(r"\[([^\]]*)\]", src_ttf.stem)
     tags = m.group(1).split(",") if m else [a.axisTag for a in probe["fvar"].axes]
-    # canonical_filename: GF wants axis tags sorted (ASCII → uppercase axes first).
-    bracket = ",".join(sorted(t.strip() for t in tags if t.strip() != "ital"))
+    # canonical_filename: GF wants axis tags sorted (ASCII → uppercase axes first), and
+    # leaves HIDDEN axes out of the name (axisregistry.build_filename).
+    bracket = ",".join(sorted(t.strip() for t in tags
+                              if t.strip() != "ital" and t.strip() not in config.GF_HIDDEN_AXES))
 
     targets = [(0, "", "Regular")] + ([(1, "-Italic", "Italic")] if has_ital else [])
     for ital_value, suffix, subfamily in targets:

@@ -32,7 +32,7 @@ from scripts.lib.postprocess import apply_instance_ps_names, apply_stat_and_inst
 from scripts.lib.utils import axis_by_tag
 
 _AXIS_NAMES = {
-    "opsz": "Optical size",
+    "opsz": "Optical Size",
     "wght": "Weight",
     "GEOM": "Geometric Form",
     "YTAS": "Ascender Height",

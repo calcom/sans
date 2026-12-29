@@ -7,7 +7,7 @@ layers = (
 anchors = (
 {
 name = bottom;
-pos = (864,0);
+pos = (556,0);
 },
 {
 name = top;
@@ -90,7 +90,7 @@ width = 1094;
 anchors = (
 {
 name = bottom;
-pos = (932,0);
+pos = (624,0);
 },
 {
 name = top;
@@ -236,7 +236,7 @@ width = 948;
 anchors = (
 {
 name = bottom;
-pos = (864,0);
+pos = (556,0);
 },
 {
 name = top;
@@ -569,7 +569,7 @@ width = 1108;
 anchors = (
 {
 name = bottom;
-pos = (830,0);
+pos = (522,0);
 },
 {
 name = top;
@@ -657,7 +657,7 @@ width = 1026;
 anchors = (
 {
 name = bottom;
-pos = (748,0);
+pos = (440,0);
 },
 {
 name = top;
@@ -745,7 +745,7 @@ width = 1026;
 anchors = (
 {
 name = bottom;
-pos = (898,0);
+pos = (604,0);
 },
 {
 name = top;
@@ -887,7 +887,7 @@ width = 1190;
 anchors = (
 {
 name = bottom;
-pos = (754,0);
+pos = (444,0);
 },
 {
 name = top;
@@ -1075,7 +1075,7 @@ width = 918;
 anchors = (
 {
 name = bottom;
-pos = (844,0);
+pos = (546,0);
 },
 {
 name = top;
